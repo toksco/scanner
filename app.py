@@ -1,7 +1,7 @@
 import streamlit as st
 import requests
 
-# Page Configuration for Smartphone Display
+# Set page configuration for mobile browsers
 st.set_page_config(
     page_title="ArbScanner Mobile",
     page_icon="🛍️",
@@ -9,7 +9,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Custom Mobile CSS
+# Custom Mobile Styling
 st.markdown("""
     <style>
     .stMetric { background-color: #f8f9fa; padding: 12px; border-radius: 8px; }
@@ -38,9 +38,9 @@ with tab1:
     api_key = st.text_input("SerpApi Key (Optional - for live Google Shopping data)", type="password")
 
     if st.button("🔍 Scan Stores"):
-        st.info(f"Searching for **'{keyword}'** across {', '.join(selected_stores)}...")
+        st.info(f"Searching for **'{keyword}'**...")
         
-        # If API key is provided, perform live search via SerpApi Google Shopping Engine
+        # --- LIVE API MODE ---
         if api_key:
             try:
                 params = {
@@ -58,35 +58,57 @@ with tab1:
                 for item in results:
                     source = item.get("source", "")
                     if any(store.lower() in source.lower() for store in selected_stores):
+                        # Direct product link preferred, fallback to general item link
+                        direct_url = item.get("product_link") or item.get("link")
                         filtered_results.append({
                             "title": item.get("title"),
                             "price": item.get("extracted_price", 0.0),
                             "source": source,
-                            "link": item.get("link")
+                            "link": direct_url
                         })
                 
                 if filtered_results:
                     for deal in filtered_results[:8]:
                         st.write(f"**{deal['title']}**")
                         st.write(f"📍 Store: **{deal['source']}** | 💰 Retail Price: **${deal['price']:.2f}**")
-                        st.markdown(f"[View Listing]({deal['link']})")
+                        if deal['link']:
+                            # st.link_button opens links in a new browser tab to prevent frame blocking
+                            st.link_button("🔗 Open Product Listing", deal['link'])
                         st.divider()
                 else:
                     st.warning("No matching store listings found for this keyword.")
             except Exception as e:
                 st.error(f"Search API Error: {e}")
         
+        # --- DEMO / FALLBACK MODE ---
         else:
-            # Fallback / Preview Mode when no API key is entered
             st.warning("💡 **Demo Mode Active:** Add a free SerpApi key above for live web results. Displaying sample search structure:")
+            
+            encoded_kw = keyword.replace(' ', '+')
             mock_deals = [
-                {"title": f"{keyword} - Standard Kit", "store": "Home Depot", "price": 24.97, "ebay_est": 65.00},
-                {"title": f"{keyword} - 2 Pack Special", "store": "Walmart", "price": 19.99, "ebay_est": 52.00},
-                {"title": f"{keyword} - Target Clearance", "store": "Target", "price": 14.50, "ebay_est": 45.00},
+                {
+                    "title": f"{keyword} - Home Depot Special", 
+                    "store": "Home Depot", 
+                    "price": 24.97, 
+                    "link": f"https://www.homedepot.com/s/{encoded_kw}"
+                },
+                {
+                    "title": f"{keyword} - Target Clearance", 
+                    "store": "Target", 
+                    "price": 14.50, 
+                    "link": f"https://www.target.com/s?searchTerm={encoded_kw}"
+                },
+                {
+                    "title": f"{keyword} - Walmart Rollback", 
+                    "store": "Walmart", 
+                    "price": 19.99, 
+                    "link": f"https://www.walmart.com/search?q={encoded_kw}"
+                }
             ]
             for deal in mock_deals:
                 st.write(f"**{deal['title']}**")
-                st.write(f"📍 Store: **{deal['store']}** | 💰 Price: **${deal['price']:.2f}** | 📈 Target eBay: **${deal['ebay_est']:.2f}**")
+                st.write(f"📍 Store: **{deal['store']}** | 💰 Price: **${deal['price']:.2f}**")
+                st.link_button("🔗 Search Store Directly", deal['link'])
                 st.divider()
 
 # ==========================================
@@ -100,7 +122,7 @@ with tab2:
     ebay_price = st.number_input("Target eBay Sale Price ($)", min_value=0.0, value=65.00, step=1.00)
     est_shipping = st.number_input("Estimated Outbound Shipping ($)", min_value=0.0, value=8.50, step=0.50)
 
-    # Tax & Fees (Fixed at 6.625% local tax)
+    # Tax & Fees (Defaults set for 6.625% local tax)
     tax_rate = 6.625
     ebay_fvf_pct = 13.6
     per_order_fee = 0.40 if ebay_price > 10.0 else 0.30
@@ -112,10 +134,11 @@ with tab2:
     ebay_fees = (ebay_price * (ebay_fvf_pct / 100.0)) + per_order_fee
     net_profit = ebay_price - total_store_cost - ebay_fees - est_shipping
     roi = (net_profit / total_store_cost * 100) if total_store_cost > 0 else 0.0
+    margin = (net_profit / ebay_price * 100) if ebay_price > 0 else 0.0
 
     st.divider()
 
-    # Results
+    # Results Display
     col1, col2 = st.columns(2)
     with col1:
         st.metric("Net Cash Profit", f"${net_profit:.2f}", delta=f"{roi:.1f}% ROI")
@@ -123,14 +146,15 @@ with tab2:
         st.metric("Total Register Cost", f"${total_store_cost:.2f}")
 
     if net_profit >= 10.0 and roi >= 40.0:
-        st.success("🟢 **BUY:** High margin item.")
+        st.success("🟢 **GREAT BUY:** Strong profit margin and high ROI!")
     elif net_profit > 0 and roi >= 20.0:
-        st.warning("🟡 **MODERATE:** Watch shipping costs.")
+        st.warning("🟡 **MODERATE BUY:** Profitable, but watch out for shipping costs.")
     else:
-        st.error("🔴 **PASS:** Unprofitable flip.")
+        st.error("🔴 **PASS / DO NOT BUY:** Margin too thin or negative return.")
 
-    with st.expander("📊 Complete Breakdown"):
+    with st.expander("📊 Complete Fee Breakdown"):
         st.write(f"• **Store Shelf Price:** ${shelf_price:.2f}")
         st.write(f"• **Local Tax (6.625%):** ${tax_amount:.2f}")
         st.write(f"• **eBay Selling Fees (13.6% + $0.40):** ${ebay_fees:.2f}")
-        st.write(f"• **Seller Shipping Cost:** ${est_shipping:.2f}")
+        st.write(f"• **Outbound Shipping Cost:** ${est_shipping:.2f}")
+        st.write(f"• **Profit Margin:** {margin:.1f}%")
